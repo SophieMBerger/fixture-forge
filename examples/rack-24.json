@@ -1,0 +1,7 @@
+{
+  "fixture_type": "tube_rack",
+  "tube_diameter": 17,
+  "rows": 4,
+  "columns": 6,
+  "handle": true
+}

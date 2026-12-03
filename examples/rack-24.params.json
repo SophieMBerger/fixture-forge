@@ -1,0 +1,82 @@
+{
+  "generator": "fixture_gen 0.1.0",
+  "fixture_type": "tube_rack",
+  "parameters": {
+    "tube_diameter": 17.0,
+    "rows": 4,
+    "columns": 6,
+    "hole_clearance": 0.5,
+    "wall_thickness": 3.0,
+    "base_thickness": 3.0,
+    "rack_height": 40.0,
+    "spacing": 20.5,
+    "handle": true,
+    "drip_tray": false
+  },
+  "derived": {
+    "hole_diameter": 17.5,
+    "min_spacing": 20.5,
+    "tube_count": 24,
+    "body_length_x": 126.0,
+    "body_width_y": 85.0,
+    "rack_top_z": 43.0,
+    "handle_grip_width": 20.0
+  },
+  "overall_size_mm": {
+    "x": 136.0,
+    "y": 85.0,
+    "z": 58.0
+  },
+  "adjustments": [],
+  "validation": {
+    "passed": true,
+    "checks": [
+      {
+        "name": "Model is a single solid",
+        "status": "PASS",
+        "detail": "1 solid(s) found"
+      },
+      {
+        "name": "Model has no self-intersections",
+        "status": "PASS",
+        "detail": "OpenCascade BRepCheck: no self-intersections or invalid faces"
+      },
+      {
+        "name": "Model is manifold (watertight)",
+        "status": "PASS",
+        "detail": "12660 triangles, every edge shared by exactly two faces, volume 241.3 cm^3"
+      },
+      {
+        "name": "Tube holes fit tube diameter plus clearance",
+        "status": "PASS",
+        "detail": "24 holes, actual diameter 17.5 mm = tube 17 mm + clearance 0.5 mm; depth 40 mm"
+      },
+      {
+        "name": "Spacing meets the minimum",
+        "status": "PASS",
+        "detail": "actual spacing 20.5 mm, minimum 20.5 mm"
+      },
+      {
+        "name": "Wall thickness meets the minimum",
+        "status": "PASS",
+        "detail": "thinnest wall 3 mm, minimum 2 mm"
+      },
+      {
+        "name": "Base thickness meets the minimum",
+        "status": "PASS",
+        "detail": "actual base 3 mm, minimum 2 mm"
+      },
+      {
+        "name": "Stability",
+        "status": "PASS",
+        "detail": "height 43 mm <= smaller base dimension 85 mm"
+      }
+    ]
+  },
+  "files": {
+    "stl": "examples/rack-24.stl",
+    "params": "examples/rack-24.params.json",
+    "print_settings": "examples/rack-24.print-settings.json",
+    "checklist": "examples/rack-24.validation.md"
+  }
+}

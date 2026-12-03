@@ -1,0 +1,31 @@
+{
+  "fixture_type": "tube_rack",
+  "assumptions": {
+    "nozzle_diameter_mm": 0.4,
+    "materials": [
+      "PLA",
+      "PETG"
+    ]
+  },
+  "orientation": "base down, openings up",
+  "layer_height_mm": 0.2,
+  "first_layer_height_mm": 0.2,
+  "infill_percent": 20,
+  "infill_pattern": "gyroid",
+  "wall_count": 4,
+  "top_layers": 4,
+  "bottom_layers": 8,
+  "supports": false,
+  "adhesion": "none",
+  "overall_size_mm": {
+    "x": 136.0,
+    "y": 85.0,
+    "z": 58.0
+  },
+  "material_notes": "PETG has better chemical and heat resistance than PLA. Neither standard PLA nor PETG is autoclavable.",
+  "notes": [
+    "Print with the base flat on the build plate and the tube openings facing up.",
+    "No supports are needed: holes are vertical and blind, handle tabs are vertical, and the drip tray is open at the top.",
+    "Holes are 17.5 mm for 17 mm tubes. Print one row first as a fit test; if tubes bind, raise hole_clearance by 0.2 mm and regenerate."
+  ]
+}

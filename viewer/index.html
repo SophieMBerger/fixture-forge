@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixture Viewer</title>
+<link rel="icon" href="data:,">
+<!--
+  Fixture Viewer: a single-file STL viewer for fixture_gen output.
+  Open this file directly in a browser (no build step, no server).
+  Three.js is loaded from a CDN. Your files are read locally and never leave the browser.
+
+  Ways to load a model:
+    1. "Open files" button: pick the .stl (and optionally its .params.json) together.
+    2. Drag and drop the files onto the page.
+    3. URL query: index.html?stl=../output/rack.stl   (needs a local server, see README)
+       Add &watch=1 to reload automatically whenever the STL changes.
+-->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --ink: #1d2430; --muted: #687384; --line: #dde1e7;
+    --accent: #2f6fdf; --pass: #1f8a4c; --fail: #c62e2e; --warn: #b26a00;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  body { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr; height: 100vh; }
+  header { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 12px 0 0; font-weight: 650; }
+  button, label.btn { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+  button:hover, label.btn:hover { border-color: var(--accent); }
+  label.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .toggle { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); user-select: none; }
+  #status { margin-left: auto; color: var(--muted); font-size: 13px; }
+  #stage { position: relative; min-height: 0; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+  #empty, #error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 32px; pointer-events: none; }
+  #empty div { max-width: 420px; color: var(--muted); }
+  #empty strong { color: var(--ink); display: block; font-size: 16px; margin-bottom: 6px; }
+  #error { background: #fff4f4; color: var(--fail); pointer-events: auto; z-index: 5; }
+  #error div { max-width: 560px; }
+  #drop { position: absolute; inset: 10px; border: 3px dashed var(--accent); border-radius: 12px; background: rgba(47,111,223,.08); display: none; align-items: center; justify-content: center; font-size: 18px; color: var(--accent); z-index: 4; }
+  body.dragging #drop { display: flex; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 14px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+  aside h2:first-child { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .dims div { background: var(--bg); border-radius: 6px; padding: 6px 8px; }
+  .dims span { display: block; font-size: 11px; color: var(--muted); }
+  .dims b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .check { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .badge { flex: none; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; color: #fff; height: fit-content; margin-top: 2px; }
+  .PASS { background: var(--pass); } .FAIL { background: var(--fail); } .WARNING { background: var(--warn); }
+  .check small { display: block; color: var(--muted); }
+  .adjust { background: #fff8e8; border: 1px solid #f0d9a6; border-radius: 6px; padding: 6px 8px; margin: 4px 0; font-size: 13px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  textarea { width: 100%; min-height: 110px; font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 6px; }
+  input[type=file] { display: none; }
+  @media (max-width: 800px) { body { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; } aside { border-left: none; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fixture Viewer</h1>
+  <label class="btn primary" for="files">Open files…</label>
+  <input id="files" type="file" accept=".stl,.json" multiple>
+  <button id="reset" title="Reset camera (R)">Reset view</button>
+  <label class="toggle"><input type="checkbox" id="wire"> Wireframe</label>
+  <label class="toggle"><input type="checkbox" id="grid" checked> Grid</label>
+  <label class="toggle"><input type="checkbox" id="box"> Bounding box</label>
+  <label class="toggle" id="watchWrap" hidden><input type="checkbox" id="watch"> Auto-reload</label>
+  <span id="status">No model loaded</span>
+</header>
+
+<main id="stage">
+  <div id="empty"><div>
+    <strong>Open an STL to inspect it</strong>
+    Click <em>Open files…</em> or drop files here. Select the <code>.stl</code> and its
+    <code>.params.json</code> together to see the parameters.<br><br>
+    Drag to rotate, scroll to zoom, right-drag (or shift-drag) to pan.
+  </div></div>
+  <div id="drop">Drop .stl and .params.json</div>
+  <div id="error" hidden><div id="errorText"></div></div>
+</main>
+
+<aside>
+  <h2>Dimensions (bounding box)</h2>
+  <div class="dims">
+    <div><span>X</span><b id="dx">–</b></div>
+    <div><span>Y</span><b id="dy">–</b></div>
+    <div><span>Z</span><b id="dz">–</b></div>
+  </div>
+  <p class="muted" id="meshInfo">All values in millimetres.</p>
+
+  <h2>Parameters</h2>
+  <div id="params"><p class="muted">No parameter file loaded.</p></div>
+  <details>
+    <summary>Enter or paste parameters</summary>
+    <p class="muted">Paste the <code>.params.json</code> contents, or a plain parameter object such as <code>{"rows": 4, "columns": 6}</code>.</p>
+    <textarea id="paramText" spellcheck="false"></textarea>
+    <button id="applyParams">Show parameters</button>
+  </details>
+
+  <div id="adjustWrap" hidden><h2>Adjustments</h2><div id="adjust"></div></div>
+  <div id="checksWrap" hidden><h2>Validation</h2><div id="checks"></div></div>
+</aside>
+
+<script>
+  // Plain (non-module) script: runs even if the CDN is unreachable, so the
+  // error message below can always be shown.
+  window.showFatal = function (html) {
+    document.getElementById('errorText').innerHTML = html;
+    document.getElementById('error').hidden = false;
+    document.getElementById('empty').hidden = true;
+  };
+  window.__threeTimer = setTimeout(function () {
+    if (!window.__viewerReady) {
+      showFatal('<strong>Three.js could not be loaded.</strong><br>The viewer loads Three.js from ' +
+        'cdn.jsdelivr.net and the request did not finish. Check your internet connection or firewall, then reload the page.');
+    }
+  }, 15000);
+</script>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+
+let THREE, OrbitControls, STLLoader;
+try {
+  THREE = await import('three');
+  ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+  ({ STLLoader } = await import('three/addons/loaders/STLLoader.js'));
+} catch (err) {
+  clearTimeout(window.__threeTimer);
+  window.showFatal('<strong>Three.js could not be loaded.</strong><br>The viewer loads Three.js from ' +
+    'cdn.jsdelivr.net, which is not reachable right now. Check your internet connection or firewall, then reload the page.' +
+    '<br><br><small>' + String(err && err.message || err).replace(/</g, '&lt;') + '</small>');
+  throw err;
+}
+window.__viewerReady = true;
+clearTimeout(window.__threeTimer);
+
+// ---------- scene ----------
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf4f5f7);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 10000);
+camera.up.set(0, 0, 1); // STL files from fixture_gen are Z-up, in mm
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.screenSpacePanning = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x667085, 1.1));
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(1, -1.4, 2);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+fill.position.set(-1.5, 1, 0.6);
+scene.add(fill);
+
+const material = new THREE.MeshStandardMaterial({ color: 0x5b93ea, roughness: 0.6, metalness: 0.0,
+  polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1f3d73, transparent: true, opacity: 0.55 });
+let mesh = null, grid = null, boxHelper = null, lastFrame = null;
+
+function resize() {
+  const { clientWidth: w, clientHeight: h } = stage;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(h, 1);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+(function loop() {
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+})();
+
+// ---------- model loading ----------
+function showModel(buffer, name, keepCamera = false) {
+  let geometry;
+  try {
+    geometry = new STLLoader().parse(buffer);
+  } catch (err) {
+    setStatus(`Could not read ${name}: not a valid STL file`);
+    return;
+  }
+  geometry.computeBoundingBox();
+  const bb = geometry.boundingBox;
+  const size = new THREE.Vector3(); bb.getSize(size);
+  const center = new THREE.Vector3(); bb.getCenter(center);
+
+  if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.children.forEach((c) => c.geometry.dispose()); }
+  mesh = new THREE.Mesh(geometry, material);
+  // Feature edges (angle > 25 deg) give the CAD-style outline.
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), edgeMaterial));
+  // Centre the footprint on the origin and sit the model on the grid.
+  mesh.position.set(-center.x, -center.y, -bb.min.z);
+  scene.add(mesh);
+
+  const fmt = (v) => (Math.round(v * 100) / 100).toString();
+  $('dx').textContent = fmt(size.x);
+  $('dy').textContent = fmt(size.y);
+  $('dz').textContent = fmt(size.z);
+  $('meshInfo').textContent = `${(geometry.attributes.position.count / 3).toLocaleString()} triangles · all values in millimetres`;
+
+  if (grid) scene.remove(grid);
+  const span = Math.ceil(Math.max(size.x, size.y) * 1.6 / 10) * 10;
+  grid = new THREE.GridHelper(span, span / 10, 0xb5bcc8, 0xdde1e7);
+  grid.rotation.x = Math.PI / 2; // GridHelper is XZ; rotate into the XY plane
+  grid.visible = $('grid').checked;
+  scene.add(grid);
+
+  if (boxHelper) scene.remove(boxHelper);
+  boxHelper = new THREE.Box3Helper(new THREE.Box3(
+    new THREE.Vector3(-size.x / 2, -size.y / 2, 0), new THREE.Vector3(size.x / 2, size.y / 2, size.z)), 0xc62e2e);
+  boxHelper.visible = $('box').checked;
+  scene.add(boxHelper);
+
+  material.wireframe = $('wire').checked;
+  lastFrame = size.clone();
+  if (!keepCamera) frame();
+  $('empty').hidden = true;
+  setStatus(`${name} · ${new Date().toLocaleTimeString()}`);
+}
+
+function frame() {
+  if (!lastFrame) return;
+  const s = lastFrame;
+  const radius = Math.max(s.length() / 2, 1);
+  const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05;
+  const dir = new THREE.Vector3(0.75, -1.5, 1.1).normalize();
+  controls.target.set(0, 0, s.z / 2);
+  camera.position.copy(controls.target).addScaledVector(dir, dist);
+  camera.near = dist / 100; camera.far = dist * 100;
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+
+function setStatus(text) { $('status').textContent = text; }
+
+// ---------- parameters panel ----------
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtVal = (v) => typeof v === 'boolean' ? (v ? 'yes' : 'no') : (v === null || v === undefined ? '–' : v);
+const UNITS = { tube_diameter: 'mm', hole_clearance: 'mm', wall_thickness: 'mm', base_thickness: 'mm',
+  rack_height: 'mm', spacing: 'mm', hole_diameter: 'mm', min_spacing: 'mm', body_length_x: 'mm',
+  body_width_y: 'mm', rack_top_z: 'mm', handle_grip_width: 'mm' };
+
+function rows(obj) {
+  return Object.entries(obj).map(([k, v]) =>
+    `<tr><td>${esc(k)}</td><td>${esc(fmtVal(v))}${UNITS[k] && v !== null ? ' ' + UNITS[k] : ''}</td></tr>`).join('');
+}
+
+function showParams(data) {
+  // Accept either the full .params.json summary or a bare parameter object.
+  const params = data.parameters || data;
+  let html = `<table>${rows(params)}</table>`;
+  if (data.derived) html += `<h2>Derived</h2><table>${rows(data.derived)}</table>`;
+  $('params').innerHTML = html;
+
+  const adj = data.adjustments || [];
+  $('adjustWrap').hidden = adj.length === 0;
+  $('adjust').innerHTML = adj.map((a) => `<div class="adjust">${esc(a)}</div>`).join('');
+
+  const checks = (data.validation && data.validation.checks) || [];
+  $('checksWrap').hidden = checks.length === 0;
+  $('checks').innerHTML = checks.map((c) =>
+    `<div class="check"><span class="badge ${esc(c.status)}">${esc(c.status)}</span>
+     <div>${esc(c.name)}<small>${esc(c.detail)}</small></div></div>`).join('');
+}
+
+function parseParams(text, source) {
+  try { showParams(JSON.parse(text)); }
+  catch { setStatus(`${source} is not valid JSON`); }
+}
+
+$('applyParams').onclick = () => parseParams($('paramText').value, 'Pasted text');
+
+// ---------- local files (primary path) ----------
+async function openFiles(fileList) {
+  const files = [...fileList];
+  const stl = files.find((f) => /\.stl$/i.test(f.name));
+  const json = files.find((f) => /\.json$/i.test(f.name));
+  if (!stl && !json) { setStatus('Choose an .stl file (and optionally its .params.json)'); return; }
+  stopWatch();
+  $('watchWrap').hidden = true;
+  if (json) parseParams(await json.text(), json.name);
+  if (stl) showModel(await stl.arrayBuffer(), stl.name);
+}
+$('files').onchange = (e) => { openFiles(e.target.files); e.target.value = ''; };
+
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  openFiles(e.dataTransfer.files);
+});
+
+// ---------- URL query (?stl=path[&params=path][&watch=1]) ----------
+const query = new URLSearchParams(location.search);
+const stlUrl = query.get('stl');
+const paramsUrl = query.get('params') || (stlUrl ? stlUrl.replace(/\.stl$/i, '') + '.params.json' : null);
+let watchTimer = null, lastSignature = null;
+
+async function fetchSignature(url) {
+  const r = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return `${r.headers.get('last-modified')}|${r.headers.get('content-length')}`;
+}
+
+async function loadFromUrl(keepCamera = false) {
+  try {
+    const r = await fetch(stlUrl, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const buf = await r.arrayBuffer();
+    try {
+      const p = await fetch(paramsUrl, { cache: 'no-store' });
+      if (p.ok) showParams(await p.json());
+    } catch { /* parameter file is optional */ }
+    showModel(buf, stlUrl.split('/').pop(), keepCamera);
+    try { lastSignature = await fetchSignature(stlUrl); } catch { /* HEAD unsupported */ }
+  } catch (err) {
+    const fileHint = location.protocol === 'file:'
+      ? ' Browsers block reading local files by URL when the page is opened from disk. Use <em>Open files…</em> instead, or serve the repo with <code>python3 -m http.server</code>.'
+      : '';
+    $('empty').hidden = false;
+    $('empty').querySelector('div').innerHTML =
+      `<strong>Could not load ${esc(stlUrl)}</strong>${esc(err.message)}.${fileHint}`;
+    setStatus('Load failed');
+  }
+}
+
+function startWatch() {
+  stopWatch();
+  watchTimer = setInterval(async () => {
+    try {
+      const sig = await fetchSignature(stlUrl);
+      if (lastSignature && sig !== lastSignature) {
+        await loadFromUrl(true);
+      }
+      lastSignature = sig;
+    } catch { /* file briefly missing during a rebuild; try again next tick */ }
+  }, 1500);
+}
+function stopWatch() { clearInterval(watchTimer); watchTimer = null; $('watch').checked = false; }
+
+if (stlUrl) {
+  $('watchWrap').hidden = false;
+  $('watch').onchange = (e) => (e.target.checked ? startWatch() : stopWatch());
+  await loadFromUrl();
+  if (query.get('watch') === '1') { $('watch').checked = true; startWatch(); }
+}
+
+// ---------- toolbar ----------
+$('reset').onclick = frame;
+$('wire').onchange = (e) => { material.wireframe = e.target.checked; };
+$('grid').onchange = (e) => { if (grid) grid.visible = e.target.checked; };
+$('box').onchange = (e) => { if (boxHelper) boxHelper.visible = e.target.checked; };
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'r' || e.key === 'R') frame();
+});
+</script>
+</body>
+</html>

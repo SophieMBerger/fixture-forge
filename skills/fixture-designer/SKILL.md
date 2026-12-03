@@ -1,6 +1,6 @@
 ---
 name: fixture-designer
-description: Design printable laboratory fixtures from a plain-language description, preview them in a live 3D viewer, and export a validated STL with print settings. Version 1 supports tube racks only. Use when the user asks for a tube rack, test-tube holder, or a 3D-printable lab rack or fixture.
+description: Design laboratory fixtures from a plain-language description, preview them in a live 3D viewer, and export a validated STL (plus STEP for non-printed materials) with print settings and a validation checklist. Tube racks are built in; any other fixture (holders, stands, jigs, clamps, gripper fingers, adapters) is built from a CadQuery script the agent writes. Use when the user asks for a rack, holder, stand, jig, clamp, mount, adapter or other physical fixture.
 ---
 
 # Fixture designer
@@ -24,13 +24,15 @@ The loop: **describe → confirm → generate → see → change → see again �
 If `fixture.sh` reports a missing `.venv`, tell the user to run `install.sh` in
 the repository and stop.
 
-## Fixture types (version 1)
+## Fixture types
 
-Only `tube_rack`: a block with a grid of blind holes that holds tubes upright.
-If the user asks for any other fixture (vial rack, SPE holder, gripper fingers,
-anything else), say it is not supported in version 1 and offer a tube rack if it
-fits their need. Do not approximate another fixture with the tube rack without
-saying so.
+| Type | When | How |
+| --- | --- | --- |
+| `tube_rack` | Holding tubes upright in a grid | Built in. Fill in parameters; fully validated. |
+| `custom` | Anything else | You write a CadQuery fixture script; the generator validates and exports it. See **Custom fixtures**. |
+
+Use `tube_rack` whenever the request is a grid of round items standing upright
+within its ranges. Use `custom` for everything else.
 
 ## Tube rack parameters
 
@@ -97,16 +99,128 @@ Stability is a **warning**, not a failure: if the rack height exceeds the
 smaller footprint dimension it is top-heavy. Report it and suggest a fix (more
 rows, a drip tray for a wider footprint, a lower rack, or a brim).
 
+## Custom fixtures
+
+### What can and cannot be made
+
+The generator makes **static solid parts**: one part or several (for example
+two clamp jaws, a base and a lid, a hinge pair). It does not simulate motion,
+load, or collisions.
+
+- Passive fixtures (holders, stands, jigs, nests, clamps, alignment guides,
+  adapters, brackets, gripper fingers for an existing gripper): design them.
+- Anything that needs motors, sensors, power, or control software (a juggling
+  machine, an autosampler, a powered gripper): say clearly that the skill
+  cannot make the machine. Offer the passive parts it would need (holders,
+  fingers, mounts) if those would help, and ask which one they want.
+- Load-bearing or safety-critical parts (lifting, pressure, people's safety):
+  design the geometry but state that strength was not checked and needs an
+  engineer's review.
+
+### Materials
+
+- FDM plastics (`PLA`, `PETG`, `ABS`, `ASA`, `TPU`, `Nylon`, `PC`): the
+  generator writes FDM print settings, including a support analysis.
+- Anything else (steel, aluminium, resin, wood...): set `"material"` to it. The
+  generator also writes a `.step` file for the fabricator, writes no print
+  settings, and adds a WARNING that strength, tolerances and manufacturability
+  were not checked. Tell the user to have the fabricator confirm tolerances.
+  Default the minimum wall to what the process needs (ask the user or their
+  fabricator); do not apply FDM rules to metal silently.
+
+### Required information: ask, never guess
+
+Before designing, you need:
+
+1. **The held or mating object's dimensions** that the fit depends on
+   (diameters, lengths, thicknesses, hole patterns, mounting interface). If the
+   user did not give a number, ask for it and suggest calipers. Do not use
+   "typical" sizes from memory, except standard sizes the user names exactly
+   (for example ISO 8037 slides, 76 × 26 × 1 mm; SBS microplate footprint,
+   127.76 × 85.48 mm; M3 to M8 metric clearance holes).
+2. **What it must do**: hold, align, clamp, protect; how many items; how they
+   go in and out; orientation.
+3. **Material / process** (default PLA on an FDM printer if they don't care).
+
+Ask for everything missing in one message. If the user gives approximate
+sizes ("roughly 30 cm"), use them but say the fit will be approximate and make
+the fit-critical sizes parameters so they are easy to correct.
+
+### Writing the fixture script
+
+Write it to `output/<slug>.py` (for example `output/pin_stand.py`). Use
+`examples/slide-stand/slide_stand.py` in the repository as the pattern.
+
+```python
+"""One-paragraph description of the fixture and how it is used."""
+import cadquery as cq
+from fixture_gen.measure import approx, bbox, section, openings_at, thinnest_wall
+
+NAME = "pin holder"
+PARAMETERS = {  # every fit-critical size is a parameter with a range and unit
+    "neck_diameter": {"value": 45.0, "min": 20, "max": 80, "unit": "mm",
+                      "description": "Measured pin neck diameter"},
+    "count": {"value": 4, "min": 1, "max": 8, "unit": ""},
+}
+
+def build(p):
+    # return a Workplane/Shape, or {"part_name": Workplane, ...} for several parts
+    ...
+
+def checks(parts, p):
+    # measure the BUILT geometry; return [(name, passed, detail), ...]
+    ...
+```
+
+Rules:
+
+- Units mm, Z up, the largest flat face on z = 0 (print orientation). Lay out
+  multiple parts side by side with a gap so they print together.
+- Each part must be **one solid**. Fuse features with `.union()`; let pockets
+  and holes cut through or stop short of faces, never touch them exactly
+  (overshoot cuts by 1 mm to avoid zero-thickness faces).
+- Deterministic and local: only `cadquery`, `math` and `fixture_gen.measure`.
+  No randomness, time, files or network.
+- Fit clearances for FDM: 0.3–0.5 mm on a diameter for a slip fit,
+  0.1–0.2 mm for a press fit. Minimum wall 2 mm, minimum floor 2 mm.
+- Avoid overhangs steeper than 45° from vertical where you can (chamfer
+  instead of fillet on downward edges). The print settings report remaining
+  overhang area.
+- `checks()` must **measure** the geometry, at least one check per
+  fit-critical dimension plus the thinnest wall and the feature count. Use
+  `section(shape, z)` to get openings (holes/slots, with diameters for circles)
+  and `thinnest_wall(...)` at the heights that matter. A check that only
+  compares a parameter to itself is not a check. With no checks, the build fails.
+
+### Parameter file
+
+```json
+{"fixture_type": "custom", "script": "pin_stand.py",
+ "parameters": {"neck_diameter": 44.5, "count": 4}, "material": "PLA"}
+```
+
+`script` is relative to the parameter file. Save it as `output/<slug>.input.json`,
+generate to `output/<slug>.stl`. Multi-part fixtures also get
+`<slug>.<part>.stl` for each part; the main STL contains all parts for the viewer.
+Non-FDM materials also get `<slug>.step`.
+
+Exit codes: 2 invalid parameter, 3 validation failed, 4 script error (load,
+syntax, or exception in `build()`). On exit 4, fix the script yourself and
+regenerate; tell the user only if it needs their input.
+
 ## Interaction rules
 
-1. **Missing required value with no default → ask.** The only value with no
-   usable default is the tube's diameter when the user names a tube that is not
-   in the tube table, or names no tube at all and gives no diameter. Ask; do not invent it.
-   Everything else has a default. Never invent a value outside the table above.
-2. **Confirm before the first generation.** Show a short table of every
-   parameter you will use, marking which came from the user and which are
-   defaults, and ask "Generate this?" One message, one question. If the user
-   already said "just make it" or similar, generate without asking.
+1. **Missing required value with no default → ask.** Tube racks: the tube's
+   diameter when the tube is not in the tube table or not named. Custom
+   fixtures: any dimension of the held or mating object the fit depends on.
+   Ask; do not invent it. Never invent a value outside the tables above.
+2. **Confirm before the first generation.** For a tube rack, show a short table
+   of every parameter, marking which came from the user and which are defaults.
+   For a custom fixture, also describe the concept in two or three sentences
+   (how the object sits, how it goes in and out, number of parts), the
+   material, and anything that cannot be done. Ask "Generate this?" One
+   message, one question. If the user already said "just make it" or similar,
+   generate without asking.
 3. **Out-of-range requests.** Do not silently clamp. Tell the user the
    allowed range and propose the nearest valid value.
 4. **After each generation, report:**
@@ -117,18 +231,21 @@ rows, a drip tray for a wider footprint, a lower rack, or a brim).
    - validation result: PASS/FAIL, plus any WARNING.
 5. **On a change request** ("make the walls thicker", "fit 24 tubes instead of
    12", "add a handle"): state what changes, as `parameter: old → new`, update
-   the params file, regenerate, and report as in rule 4. Vague amounts ("thicker",
+   the params file, regenerate, and report as in rule 4. For a custom fixture,
+   a change that is not a parameter means editing the script: say what you
+   changed in the geometry, keep the checks in step, and regenerate. Vague amounts ("thicker",
    "taller") → change by a sensible step (walls +1 mm, height +10 mm) and say so.
    Recompute nothing yourself; let the generator derive spacing (remove a
    user-forced `spacing` only if the user asks).
 6. **On failure**, show the generator's error message verbatim, explain it in
    one sentence, and propose a fix. Exit 2 = invalid parameter, exit 3 =
-   validation failed.
+   validation failed, exit 4 = custom script error (fix it yourself first).
 
 ## Files and workflow
 
 Work in `output/` under the user's current directory unless they name another
-directory.
+directory. The workflow below uses the tube rack names; for a custom fixture use
+`output/<slug>.input.json`, `output/<slug>.py` and `output/<slug>.stl` the same way.
 
 1. Write the parameters to `output/rack.input.json`, e.g.
 
@@ -162,5 +279,5 @@ directory.
 
 ## Out of scope
 
-No other fixture types, no printer or robot control, no cloud upload. Everything
-runs locally.
+No powered mechanisms, electronics, or printer and robot control. No strength
+or motion simulation. No cloud upload. Everything runs locally.

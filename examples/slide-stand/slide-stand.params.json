@@ -1,0 +1,81 @@
+{
+  "generator": "fixture_gen 0.1.0",
+  "fixture_type": "custom",
+  "fixture_name": "microscope slide drying stand",
+  "description": "Microscope slide drying stand: a base with parallel slots that hold slides\nupright on their long edge. Example of a custom fixture script.",
+  "material": "PETG",
+  "script": {
+    "path": "slide_stand.py",
+    "sha256": "e10941c2a589b119b89e2be3f7f67fd9d25a8269a3eaf9419c17589d964e0dbe"
+  },
+  "parameters": {
+    "slide_count": 10,
+    "slide_length": 76.0,
+    "slide_thickness": 1.0,
+    "clearance": 0.4,
+    "slot_depth": 8.0,
+    "rib": 3.0,
+    "wall": 3.0,
+    "base": 3.0
+  },
+  "derived": {
+    "parts": 1
+  },
+  "overall_size_mm": {
+    "x": 82.4,
+    "y": 47.0,
+    "z": 11.0
+  },
+  "adjustments": [],
+  "validation": {
+    "passed": true,
+    "checks": [
+      {
+        "name": "Model is a single solid",
+        "status": "PASS",
+        "detail": "1 solid(s) found"
+      },
+      {
+        "name": "Model has no self-intersections",
+        "status": "PASS",
+        "detail": "OpenCascade BRepCheck: no self-intersections or invalid faces"
+      },
+      {
+        "name": "Model is manifold (watertight)",
+        "status": "PASS",
+        "detail": "172 triangles, every edge shared by exactly two faces, volume 34.0 cm^3"
+      },
+      {
+        "name": "Slot count",
+        "status": "PASS",
+        "detail": "10 slots, expected 10"
+      },
+      {
+        "name": "Slots fit the slide (width)",
+        "status": "PASS",
+        "detail": "slot width [1.4] mm for a 1 mm slide + 0.4 mm"
+      },
+      {
+        "name": "Slots fit the slide (length)",
+        "status": "PASS",
+        "detail": "slot length [76.4] mm for a 76 mm slide + 0.4 mm"
+      },
+      {
+        "name": "Walls and ribs >= 2 mm",
+        "status": "PASS",
+        "detail": "thinnest wall 3 mm"
+      },
+      {
+        "name": "Solid floor under slots",
+        "status": "PASS",
+        "detail": "floor 3 mm"
+      }
+    ]
+  },
+  "files": {
+    "stl": "examples/slide-stand/slide-stand.stl",
+    "params": "examples/slide-stand/slide-stand.params.json",
+    "print_settings": "examples/slide-stand/slide-stand.print-settings.json",
+    "checklist": "examples/slide-stand/slide-stand.validation.md"
+  }
+}

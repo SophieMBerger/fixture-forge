@@ -1,8 +1,8 @@
 # Fixture Forge
 
-A conversational fixture designer for laboratory work. Describe a fixture to Claude Code, see a live 3D model, ask for changes, and export a printable STL with print settings and a validation checklist. No CAD, no code, no account; everything runs locally.
+Describe a lab fixture to Claude Code, see a live 3D model, ask for changes, and export a validated STL with print settings. No CAD, no code; everything runs locally.
 
-Version 1 supports one fixture type: the **tube rack**.
+Tube racks are built in. Any other static fixture (holder, jig, clamp, adapter) is built from a CadQuery script Claude writes, then validated. Not supported: powered machines, strength or motion checks.
 
 ![Example 4 x 6 rack for 15 mL tubes with handles](examples/rack-24.png)
 
@@ -18,7 +18,7 @@ cd fixture-forge
 ./install.sh            # creates .venv, installs CadQuery, installs the skill
 ```
 
-`install.sh` links the skill (`skills/fixture-designer/SKILL.md`) into `~/.claude/skills`. Use `./install.sh --no-skill` to set up only the generator.
+The skill is `skills/fixture-designer/SKILL.md`. `--no-skill` skips linking it.
 
 ### 2a. Design with Claude Code
 
@@ -30,11 +30,11 @@ claude
 > Make a rack for 24 fifteen-millilitre tubes, 4 by 6, with a handle.
 ```
 
-The agent confirms the parameters, generates the model, and gives you a viewer link that refreshes after every change. Ask for changes ("make the walls thicker", "add a drip tray"), then say when it is right to export. Files go to `output/`.
+For other fixtures, give the held object's sizes. Claude confirms the design, generates it, and opens a live viewer. Ask for changes, then say when to export. Files go to `output/`.
 
 ### 2b. Or run the generator yourself
 
-Write a parameter file (any parameter you leave out uses its default), then build:
+Omitted parameters use defaults:
 
 ```bash
 echo '{"rows": 4, "columns": 6, "tube_diameter": 17, "handle": true}' > my-rack.json
@@ -42,13 +42,11 @@ echo '{"rows": 4, "columns": 6, "tube_diameter": 17, "handle": true}' > my-rack.
 .venv/bin/python -m fixture_gen --list-params    # show every parameter, range and default
 ```
 
-Each build writes four files: `rack.stl`, `rack.params.json`, `rack.print-settings.json` and `rack.validation.md`. If a check fails, no STL is written and the command exits non-zero (2 = invalid parameter, 3 = validation failed).
+Each build writes the STL, `.params.json`, `.print-settings.json` and `.validation.md`. A failed check writes no STL and exits non-zero (2 bad parameter, 3 validation, 4 script error). Multi-part fixtures get one STL per part; non-printing materials (steel) get a `.step` file instead of print settings.
 
 ### 3. View the model
 
-Open `viewer/index.html` in a browser, click **Open files…**, and select the `.stl` and its `.params.json`. Drag to rotate, scroll to zoom, right-drag to pan.
-
-For a view that reloads whenever you regenerate, start the local preview server and open the link it prints:
+Open `viewer/index.html`, click **Open files…**, and pick the `.stl` and `.params.json`. For a view that reloads on every rebuild:
 
 ```bash
 .venv/bin/python -m fixture_gen.preview --dir output
@@ -57,17 +55,18 @@ For a view that reloads whenever you regenerate, start the local preview server 
 
 ### 4. Print
 
-Slice `rack.stl` with the settings in `rack.print-settings.json` (base down, no supports). Print one row first to check the tube fit.
+Slice the STL with the settings in `.print-settings.json`. Print a small test of the fit first.
 
 ## Example
 
-Reproduce the example (a 4 × 6 rack for 17 mm tubes with handles, 136 × 85 × 58 mm, shown above):
+The rack shown above, and a custom slide drying stand:
 
 ```bash
 .venv/bin/python -m fixture_gen --params examples/rack-24.json --out output/rack.stl
+.venv/bin/python -m fixture_gen --params examples/slide-stand/slide-stand.json --out output/slide-stand.stl
 ```
 
-## Parameters
+## Tube rack parameters
 
 | Parameter | Range (mm) | Default |
 | --- | --- | --- |
@@ -80,7 +79,7 @@ Reproduce the example (a 4 × 6 rack for 17 mm tubes with handles, 136 × 85 × 
 | `spacing` | ≥ tube + clearance + wall | the minimum |
 | `handle`, `drip_tray` | true / false | false |
 
-Ranges and defaults are version 1 design decisions, not measured values.
+Ranges and defaults are design decisions, not measured values.
 
 ## Test
 

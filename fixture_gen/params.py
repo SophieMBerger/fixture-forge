@@ -126,7 +126,7 @@ def resolve_params(raw: dict[str, Any]) -> tuple[RackParams, list[str]]:
     raw = dict(raw)
     fixture_type = raw.pop("fixture_type", "tube_rack")
     if fixture_type != "tube_rack":
-        problems.append(f"fixture_type {fixture_type!r} is not supported; version 1 supports only 'tube_rack'")
+        problems.append(f"fixture_type {fixture_type!r} is not supported; supported types are 'tube_rack' and 'custom'")
 
     unknown = sorted(set(raw) - set(PARAM_SPECS))
     for key in unknown:

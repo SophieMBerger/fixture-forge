@@ -1,0 +1,38 @@
+{
+  "fixture_type": "custom",
+  "fixture_name": "microscope slide drying stand",
+  "material": "PETG",
+  "overall_size_mm": {
+    "x": 82.4,
+    "y": 47.0,
+    "z": 11.0
+  },
+  "parts": [
+    "part"
+  ],
+  "process": "FDM",
+  "assumptions": {
+    "nozzle_diameter_mm": 0.4
+  },
+  "orientation": "as modelled (Z up, lowest face on the plate)",
+  "layer_height_mm": 0.2,
+  "first_layer_height_mm": 0.2,
+  "infill_percent": 30,
+  "infill_pattern": "gyroid",
+  "wall_count": 4,
+  "top_layers": 5,
+  "bottom_layers": 4,
+  "supports": false,
+  "support_analysis": {
+    "part": {
+      "overhang_area_mm2": 0.0,
+      "supports_recommended": false
+    }
+  },
+  "adhesion": "none",
+  "notes": [
+    "Functional fixture defaults: 4 walls and 30% infill. Raise both for load-bearing parts.",
+    "Supports are recommended for faces overhanging more than 45 degrees from vertical; confirm in your slicer's preview.",
+    "Print one test piece of any fit-critical feature before the full part."
+  ]
+}

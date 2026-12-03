@@ -3,7 +3,7 @@
     python -m fixture_gen --params params.json --out output/rack.stl
 
 Exit status: 0 success, 1 unreadable input, 2 invalid parameters,
-3 validation failed.
+3 validation failed, 4 custom fixture script error.
 """
 
 from __future__ import annotations
@@ -13,16 +13,17 @@ import json
 import sys
 from pathlib import Path
 
+from .custom import FixtureScriptError
 from .generate import ValidationFailed, build
 from .params import PARAM_SPECS, ParameterError
 
-EXIT_OK, EXIT_INPUT, EXIT_PARAMS, EXIT_VALIDATION = 0, 1, 2, 3
+EXIT_OK, EXIT_INPUT, EXIT_PARAMS, EXIT_VALIDATION, EXIT_SCRIPT = 0, 1, 2, 3, 4
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fixture_gen",
-        description="Generate a printable tube rack STL from a JSON parameter file.",
+        description="Generate a validated fixture STL (tube rack or custom fixture script) from a JSON parameter file.",
     )
     parser.add_argument("--params", type=Path, help="JSON parameter file")
     parser.add_argument("--out", type=Path, default=Path("output/rack.stl"), help="STL output path")
@@ -50,7 +51,10 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_INPUT
 
     try:
-        result = build(raw, args.out)
+        result = build(raw, args.out, base_dir=args.params.resolve().parent)
+    except FixtureScriptError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_SCRIPT
     except ParameterError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_PARAMS
@@ -65,10 +69,15 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_OK
 
     p, d, size = s["parameters"], s["derived"], s["overall_size_mm"]
-    print(f"Built tube rack: {p['rows']} x {p['columns']} = {d['tube_count']} tubes "
-          f"of {p['tube_diameter']:g} mm")
-    print(f"  overall size  {size['x']:g} x {size['y']:g} x {size['z']:g} mm")
-    print(f"  hole diameter {d['hole_diameter']:g} mm, spacing {p['spacing']:g} mm")
+    if s["fixture_type"] == "custom":
+        print(f"Built custom fixture: {s['fixture_name']} ({d['parts']} part(s), material {s['material']})")
+        print(f"  overall size  {size['x']:g} x {size['y']:g} x {size['z']:g} mm")
+        print("  parameters    " + ", ".join(f"{k}={v}" for k, v in p.items()))
+    else:
+        print(f"Built tube rack: {p['rows']} x {p['columns']} = {d['tube_count']} tubes "
+              f"of {p['tube_diameter']:g} mm")
+        print(f"  overall size  {size['x']:g} x {size['y']:g} x {size['z']:g} mm")
+        print(f"  hole diameter {d['hole_diameter']:g} mm, spacing {p['spacing']:g} mm")
     for a in s["adjustments"]:
         print(f"  ADJUSTED: {a}")
     print("Validation: PASS")

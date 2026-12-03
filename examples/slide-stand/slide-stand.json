@@ -1,0 +1,6 @@
+{
+  "fixture_type": "custom",
+  "script": "slide_stand.py",
+  "parameters": {"slide_count": 10},
+  "material": "PETG"
+}
